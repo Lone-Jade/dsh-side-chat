@@ -61,7 +61,7 @@ sidechat__<主会话id>__<代数>
 
 ## 要求
 
-- DeepSeek Harness `0.2.1` – `0.2.x`（`engines.dsh`）。
+- DeepSeek Harness `0.2.1` – `0.3.x`（`engines.dsh`）。
 - profile 中已配置可用的模型路由（侧边聊天使用 profile 默认模型，可在内嵌输入框的模型选择器中单独切换）。
 
 ## 已知限制

@@ -90,7 +90,7 @@ existing public seam: `ctx.sidebarRightTabs`, `sidebar.right.pane.tab`,
 
 ## Requirements
 
-- DeepSeek Harness `0.2.1` through `0.2.x` (`engines.dsh`).
+- DeepSeek Harness `0.2.1` through `0.3.x` (`engines.dsh`).
 - A model route configured in the profile (the side chat uses the profile's
   default model; the embedded composer can change it for that thread).
 
