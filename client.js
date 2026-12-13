@@ -288,7 +288,7 @@ window.__ModuleLoader__.load({
 `
 
     return {
-      inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'sessions'],
+      inject: ['slots', 'locale', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'uiWorkspace'],
 
       /**
        * Register the tab type, its body, the entry button, the quote control,
@@ -345,7 +345,11 @@ window.__ModuleLoader__.load({
           const retain = (sessionId) => {
             let held
             try {
-              held = ctx.sessions.retain(sessionId, { source: SOURCE_LABEL })
+              held = ctx.sessions.retain(sessionId, {
+                source: SOURCE_LABEL,
+                // 0.3 only assembles a Conversation for a reference that asks for it.
+                facets: { conversation: true },
+              })
             } catch (error) {
               publish({ status: 'error', sessionId: undefined, reference: undefined, error: messageOf(error) })
               return
@@ -440,7 +444,19 @@ window.__ModuleLoader__.load({
           }
           // The side chat is always a working chat: never the New Session hero.
           const phase = 'active'
-          return renderFactorySlot('conversation.content', { variant: 'embedded', phase, hero: false }, {
+          const openWorkspace = (workspaceId, adopt) => {
+            try {
+              ctx.uiWorkspace.openWorkspace(workspaceId, adopt)
+            } catch (_unavailable) {
+              /* the embedded Hero is not used by the side chat */
+            }
+          }
+          return renderFactorySlot('conversation.content', {
+            variant: 'embedded',
+            phase,
+            hero: false,
+            onWorkspaceSelected: openWorkspace,
+          }, {
             slots: { views: FixedChatView },
           })
         }
