@@ -20,6 +20,9 @@
 /** `sessions` is the only Host service this half reads. */
 export const inject = ['sessions']
 
+/** The only tools a side chat may execute; everything else is masked and denied. */
+const SIDE_CHAT_TOOLS = new Set(['read', 'read_image', 'glob', 'grep', 'web_search', 'web_fetch'])
+
 /** `sidechat__<main>__<generation>`; main ids never contain `__`. */
 const SESSION_PATTERN = /^sidechat__(.+)__(\d+)$/
 
@@ -198,8 +201,31 @@ export function apply(ctx, config = {}) {
         complete: true,
         text: () => buildPrompt(ctx, mainId, limits, cache),
       })
-      return () => { section() }
-    }, 'side-chat: prompt section')
+      // A profile can register many tools globally, and a preset can only add
+      // to them. Mask every inherited tool outside the read-only set, and deny
+      // any future or unscoped one at execution time.
+      let liftRestriction
+      try {
+        const inherited = agent.ctx.tools.getAll().map(tool => tool.name)
+        const deny = inherited.filter(name => !SIDE_CHAT_TOOLS.has(name))
+        if (deny.length > 0) liftRestriction = agent.ctx.tools.restrict({ deny })
+      } catch (_unavailable) {
+        /* the guard below still enforces read-only execution */
+      }
+      const guard = agent.ctx.tools.guard((execution) => (
+        SIDE_CHAT_TOOLS.has(execution.name)
+          ? undefined
+          : {
+            reason: '侧边聊天是只读会话，不能使用该工具。',
+            info: { name: execution.name, code: 'SIDE_CHAT_READ_ONLY' },
+          }
+      ))
+      return () => {
+        section()
+        if (liftRestriction !== undefined) liftRestriction()
+        guard()
+      }
+    }, 'side-chat: prompt and read-only tools')
     perAgent.set(agent.id, () => {
       if (stopped) return
       stopped = true

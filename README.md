@@ -17,10 +17,12 @@ chat any way to change your workspace.
 - **Knows the main conversation.** Every step carries a bounded excerpt of the
   main conversation's most recent user and assistant text (no tool calls, no
   tool results, at most 12 messages / ~6000 characters).
-- **Read-only by composition.** The side chat runs the `side-chat` Agent
-  preset, which composes only `read`, `read_image`, `glob`, `grep`,
-  `web_search`, and `web_fetch`. There is no shell, no `write`/`edit`, and no
-  patch tool.
+- **Read-only by composition and enforcement.** The side chat runs the
+  `side-chat` Agent preset, which composes only `read`, `read_image`, `glob`,
+  `grep`, `web_search`, and `web_fetch`. The Host half additionally masks every
+  other inherited profile tool and denies any other execution, so the side chat
+  cannot run a shell, `write`/`edit`, or a patch tool even when the profile
+  registers them.
 - **Quote what you select.** Select text in the main conversation, then insert
   it into the side-chat draft as a blockquote. Long selections show a compact
   head…tail preview while the full text reaches the draft.
