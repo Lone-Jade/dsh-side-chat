@@ -399,19 +399,27 @@ window.__ModuleLoader__.load({
             newChat() {
               if (disposed) return
               rememberGeneration(mainSessionId, generationOf(mainSessionId) + 1)
-              release()
+              // Drop the rendered reference before releasing it: a still-mounted
+              // consumer must never re-render against a released reference.
               publish({ status: 'creating', sessionId: undefined, reference: undefined, error: '' })
+              release()
               void ensure()
             },
             /** Retry a failed creation without changing the generation. */
             retry() {
               if (disposed) return
-              release()
               publish({ status: 'creating', sessionId: undefined, reference: undefined, error: '' })
+              release()
               void ensure()
             },
             dispose() {
               if (disposed) return
+              // Plugin teardown can run before React unmounts the tab body.
+              // Publish a reference-free state first so that last render cannot
+              // hand SessionProvider a released reference (which abdicates the
+              // keyed slot entry and blanks every side-chat tab).
+              state = Object.freeze({ status: 'creating', sessionId: undefined, reference: undefined, error: '' })
+              for (const listener of Array.from(listeners)) listener()
               disposed = true
               listeners.clear()
               release()
@@ -466,6 +474,35 @@ window.__ModuleLoader__.load({
           return props.renderSlot('conversation.session', { view: 'chat' })
         }
 
+        /**
+         * Keep the conversation body from taking the whole tab entry down.
+         * A slot entry that throws is permanently abdicated by the renderer
+         * until reload; showing a local notice keeps the header and retry alive.
+         */
+        class SideChatBoundary extends React.Component {
+          constructor(props) {
+            super(props)
+            this.state = { failed: false, error: '' }
+          }
+          static getDerivedStateFromError(error) {
+            return { failed: true, error: messageOf(error) }
+          }
+          render() {
+            if (!this.state.failed) return this.props.children
+            return h('div', { className: 'dshsc-notice' },
+              h('p', null, t('failed')),
+              this.state.error !== '' ? h('p', { className: 'dshsc-error' }, this.state.error) : null,
+              h('button', {
+                type: 'button',
+                className: 'dshsc-retry',
+                onClick: () => {
+                  this.setState({ failed: false, error: '' })
+                  this.props.onRetry()
+                },
+              }, t('retry')))
+          }
+        }
+
         /** The tab body: chrome plus the side Session's Conversation. */
         function SideChatTab(props) {
           const store = props.sideChat === undefined ? EMPTY_STORE : props.sideChat
@@ -492,6 +529,10 @@ window.__ModuleLoader__.load({
           } else {
             body = h('div', { className: 'dshsc-notice' }, h('p', null, t('creating')))
           }
+          // Keep a child failure (Conversation assembly, a transient invalid
+          // reference, a renderer bug) inside this tab instead of abdicating
+          // the shared keyed slot entry for every session.
+          body = h(SideChatBoundary, { onRetry: () => { store.retry() } }, body)
           return h('div', { className: 'dshsc-root', 'data-side-chat': '' },
             h('div', { className: 'dshsc-head' },
               h('span', { className: 'dshsc-status', title: t('status') }, t('status')),
@@ -608,27 +649,15 @@ window.__ModuleLoader__.load({
           }
         }, 'side-chat: selection capture')
 
-        ctx.effect(() => {
-          let active
-          const activate = (sessionId) => {
-            if (sessionId === active) return
-            active = sessionId
-            for (const [id, store] of stores) {
-              if (id === sessionId) continue
-              stores.delete(id)
-              store.dispose()
-            }
-          }
-          activate(ctx.sidebarRight.mounted.getSnapshot())
-          const unsubscribe = ctx.sidebarRight.mounted.subscribe(() => {
-            activate(ctx.sidebarRight.mounted.getSnapshot())
-          })
-          return () => {
-            unsubscribe()
-            for (const store of stores.values()) store.dispose()
-            stores.clear()
-          }
-        }, 'side-chat: sessions')
+        // A visited right-sidebar body stays mounted across Session switches,
+        // so a store must never be disposed just because the on-screen main
+        // session changed: its still-mounted tab would re-render against a
+        // released reference. Keep stores for the plugin lifetime and release
+        // them only on actual plugin teardown.
+        ctx.effect(() => () => {
+          for (const store of stores.values()) store.dispose()
+          stores.clear()
+        }, 'side-chat: stores')
       },
     }
   },
